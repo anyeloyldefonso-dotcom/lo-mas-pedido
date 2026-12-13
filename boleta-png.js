@@ -25,7 +25,7 @@ app.descargarPNG = function () {
     return s.replace(/\s{2,}/g, ' ').trim();
   };
 
-  // Excluye mensajes promocionales, sorteos, agradecimientos, ahorros, botones y etiquetas vacías
+  // Excluye mensajes promocionales, sorteos, agradecimientos, botones y etiquetas vacías
   const esMensajeOExcluido = (txt) => {
     if (!txt) return true;
     if (
@@ -43,7 +43,7 @@ app.descargarPNG = function () {
       return true;
     }
     if (
-      /guardar tus boletas|sorteo|cupones|membres[ií]as|compras de m[aá]s|gracias por tu compra|nuestros clientes son nuestra prioridad|los pedidos se guardan en tu historial|resumen de ahorros|ahorro/i.test(
+      /guardar tus boletas|sorteo|cupones|membres[ií]as|compras de m[aá]s|gracias por tu compra|nuestros clientes son nuestra prioridad|los pedidos se guardan en tu historial|resumen de ahorros/i.test(
         txt
       )
     ) {
@@ -75,7 +75,7 @@ app.descargarPNG = function () {
 
   const colorDerecha = (etiqueta, monto) => {
     if (/precio base/i.test(etiqueta)) return '#EF4444';
-    if (/descuento/i.test(etiqueta)) return '#22C55E';
+    if (/descuento|ahorro|apps sueltas/i.test(etiqueta)) return '#22C55E';
     if (/subtotal|total a pagar/i.test(etiqueta) || /s\//i.test(monto)) return '#F2C94C';
     return '#F8FAFC';
   };
@@ -181,14 +181,20 @@ app.descargarPNG = function () {
     for (let i = 0; i < elementosCrudos.length; i++) {
       const actual = elementosCrudos[i];
 
-      // Ignora montos huérfanos que aparecen después del TOTAL A PAGAR (como los del resumen de ahorros)
+      // Ignora montos huérfanos que aparecen después del TOTAL A PAGAR
       if (yaPasoTotal && actual.tipo === 'texto' && esMonto(actual.texto)) {
         continue;
       }
 
       if (actual.tipo === 'par') {
         if (/^total a pagar$/i.test(actual.izq)) yaPasoTotal = true;
-        filas.push(actual);
+        let izqFinal = actual.izq;
+        if (/^-$/.test(izqFinal)) {
+          izqFinal = 'AHORRO VS APPS SUELTAS';
+        } else if (/ahorro.*combo.*sueltas|apps sueltas/i.test(izqFinal)) {
+          izqFinal = 'AHORRO VS APPS SUELTAS';
+        }
+        filas.push({ tipo: 'par', izq: izqFinal, der: actual.der });
         continue;
       }
 
@@ -202,9 +208,13 @@ app.descargarPNG = function () {
         sig.tipo === 'texto' &&
         esMonto(sig.texto) &&
         !esMonto(actual.texto) &&
-        actual.texto.length <= 50
+        actual.texto.length <= 55
       ) {
-        filas.push({ tipo: 'par', izq: actual.texto, der: sig.texto });
+        let izqFinal = actual.texto;
+        if (/^-$/.test(izqFinal) || /ahorro.*combo.*sueltas|apps sueltas/i.test(izqFinal)) {
+          izqFinal = 'AHORRO VS APPS SUELTAS';
+        }
+        filas.push({ tipo: 'par', izq: izqFinal, der: sig.texto });
         i++;
         continue;
       }
@@ -217,9 +227,13 @@ app.descargarPNG = function () {
           : null;
 
       if (matchMontoFinal && matchMontoFinal[1].trim()) {
+        let izqFinal = matchMontoFinal[1].trim();
+        if (/^-$/.test(izqFinal) || /ahorro.*combo.*sueltas|apps sueltas/i.test(izqFinal)) {
+          izqFinal = 'AHORRO VS APPS SUELTAS';
+        }
         filas.push({
           tipo: 'par',
-          izq: matchMontoFinal[1].trim(),
+          izq: izqFinal,
           der: matchMontoFinal[2].trim()
         });
       } else if (actual.texto.length <= 70) {
@@ -337,7 +351,7 @@ app.descargarPNG = function () {
       }
 
       if (f.tipo === 'par') {
-        const esSub = /precio base|al multiplicar|descuento|subtotal/i.test(f.izq);
+        const esSub = /precio base|al multiplicar|descuento|subtotal|apps sueltas/i.test(f.izq);
         const fontIzq = esSub ? 'bold 12px sans-serif' : 'bold 16px sans-serif';
         const lineHeight = esSub ? 20 : 24;
         const maxIzqW = f.der ? innerW * 0.62 : innerW;
