@@ -25,13 +25,21 @@ app.descargarPNG = function () {
     return s.replace(/\s{2,}/g, ' ').trim();
   };
 
-  // Excluye mensajes promocionales, sorteos, agradecimientos, botones y etiquetas sueltas vacías
+  // Excluye mensajes promocionales, sorteos, agradecimientos, ahorros, botones y etiquetas vacías
   const esMensajeOExcluido = (txt) => {
     if (!txt) return true;
-    if (/^(boleta de pedido|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico|servicios y combos seleccionados)$/i.test(txt)) {
+    if (
+      /^(boleta de pedido|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico|servicios y combos seleccionados)$/i.test(
+        txt
+      )
+    ) {
       return true;
     }
-    if (/descargar(\s*png)?|descargando|enviar\s+boleta|por\s+whatsapp|vincular\s+con\s+google/i.test(txt)) {
+    if (
+      /descargar(\s*png)?|descargando|enviar\s+boleta|por\s+whatsapp|vincular\s+con\s+google/i.test(
+        txt
+      )
+    ) {
       return true;
     }
     if (
@@ -121,7 +129,6 @@ app.descargarPNG = function () {
 
     const datosUsuario = obtenerDatosUsuario(clon);
 
-    // Reemplaza inputs por texto plano antes de caminar el DOM
     clon.querySelectorAll('input, textarea').forEach((inp) => {
       const span = document.createElement('span');
       span.textContent = '';
@@ -169,11 +176,24 @@ app.descargarPNG = function () {
     caminar(clon);
 
     const filas = [];
+    let yaPasoTotal = false;
+
     for (let i = 0; i < elementosCrudos.length; i++) {
       const actual = elementosCrudos[i];
+
+      // Ignora montos huérfanos que aparecen después del TOTAL A PAGAR (como los del resumen de ahorros)
+      if (yaPasoTotal && actual.tipo === 'texto' && esMonto(actual.texto)) {
+        continue;
+      }
+
       if (actual.tipo === 'par') {
+        if (/^total a pagar$/i.test(actual.izq)) yaPasoTotal = true;
         filas.push(actual);
         continue;
+      }
+
+      if (/^total a pagar$/i.test(actual.texto)) {
+        yaPasoTotal = true;
       }
 
       const sig = elementosCrudos[i + 1];
@@ -308,7 +328,7 @@ app.descargarPNG = function () {
             lineHeight: 24
           });
         }
-        y += 30;
+        y += 24;
         continue;
       }
 
@@ -375,7 +395,7 @@ app.descargarPNG = function () {
 
     cerrarTarjeta();
 
-    const totalHeight = Math.max(240, y + outerPad);
+    const totalHeight = Math.max(220, y + outerPad);
     const canvas = document.createElement('canvas');
     canvas.width = width * scale;
     canvas.height = totalHeight * scale;
