@@ -15,7 +15,7 @@ app.descargarPNG = function () {
 
   const limpiar = (txt) => (txt || '').replace(/\s+/g, ' ').trim();
 
-  // Quita números de teléfono/WhatsApp, códigos de orden (#ORD-...) y fechas/horas
+  // Quita números telefónicos/WhatsApp, códigos de orden (#ORD-...) y fechas/horas
   const limpiarPrivacidad = (txt) => {
     let s = limpiar(txt);
     s = s.replace(/\+?\d[\d\s\-().]{6,}\d/g, '');
@@ -27,9 +27,8 @@ app.descargarPNG = function () {
 
   const esRuido = (txt) => {
     if (!txt) return true;
-    if (/^(boleta de pedido|descargar(\s*png)?|descargando(\.\.\.)?|enviar(\s+boleta)?(\s+por)?(\s+whatsapp)?|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico)$/i.test(txt)) {
-      return true;
-    }
+    if (/^(boleta de pedido|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico)$/i.test(txt)) return true;
+    if (/descargar(\s*png)?|descargando|enviar\s+boleta|por\s+whatsapp/i.test(txt)) return true;
     if (/los pedidos se guardan en tu historial/i.test(txt)) return true;
     if (/^servicios y combos seleccionados$/i.test(txt)) return true;
     return false;
@@ -64,12 +63,15 @@ app.descargarPNG = function () {
   };
 
   try {
+    // Clonamos antes de cambiar el texto del botón para no capturar "DESCARGANDO..."
+    clon = boletaEl.cloneNode(true);
+    clon.querySelectorAll('button').forEach((b) => b.remove());
+
     if (btn) {
       btn.disabled = true;
       btn.textContent = 'DESCARGANDO...';
     }
 
-    clon = boletaEl.cloneNode(true);
     clon.style.position = 'fixed';
     clon.style.top = '0';
     clon.style.left = '-99999px';
@@ -86,19 +88,17 @@ app.descargarPNG = function () {
 
     const caminar = (el) => {
       if (!el || visitados.has(el)) return;
-      if (el.tagName === 'BUTTON' || el.closest('button')) return;
+      if (el.tagName === 'BUTTON') return;
 
-      const hijos = Array.from(el.children).filter(
-        (c) => c.tagName !== 'BUTTON' && !c.closest('button')
-      );
+      const hijos = Array.from(el.children).filter((c) => c.tagName !== 'BUTTON');
 
       if (hijos.length === 2) {
         const t0 = limpiarPrivacidad(hijos[0].innerText || hijos[0].textContent);
         const t1 = limpiarPrivacidad(hijos[1].innerText || hijos[1].textContent);
-        const tieneSubhijos0 = hijos[0].children.length > 0;
-        const tieneSubhijos1 = hijos[1].children.length > 0;
+        const tieneSub0 = hijos[0].children.length > 0;
+        const tieneSub1 = hijos[1].children.length > 0;
 
-        if (t0 && t1 && !tieneSubhijos0 && !tieneSubhijos1 && !esRuido(t0) && !esRuido(t1)) {
+        if (t0 && t1 && !tieneSub0 && !tieneSub1 && !esRuido(t0) && !esRuido(t1)) {
           visitados.add(el);
           visitados.add(hijos[0]);
           visitados.add(hijos[1]);
@@ -131,27 +131,32 @@ app.descargarPNG = function () {
         continue;
       }
 
+      // Nunca convertir textos largos o de sorteo/agradecimiento en par izq/der
+      const esLargoOMensaje =
+        actual.texto.length > 45 ||
+        /guardar tus boletas|compras de m[aá]s|sorteo|cupones|gracias por tu compra|nuestros clientes/i.test(actual.texto);
+
       const sig = elementosCrudos[i + 1];
       if (
+        !esLargoOMensaje &&
         sig &&
         sig.tipo === 'texto' &&
         esMonto(sig.texto) &&
         !esMonto(actual.texto) &&
-        !/resumen de ahorros|sorteo|cupones|boletas|compras de m[aá]s/i.test(actual.texto)
+        !/resumen de ahorros/i.test(actual.texto)
       ) {
         filas.push({ tipo: 'par', izq: actual.texto, der: sig.texto });
         i++;
         continue;
       }
 
-      const matchMontoFinal = actual.texto.match(
-        /^(.*?)\s+(-?\s*S\/\s*\d+(?:\.\d{1,2})?(?:\s*[×x*]\s*\d+(?:\s*=\s*S\/\s*\d+(?:\.\d{1,2})?)?)?)$/i
-      );
-      if (
-        matchMontoFinal &&
-        matchMontoFinal[1].trim() &&
-        !/sorteo|cupones|boletas|membres[ií]as|compras de m[aá]s/i.test(matchMontoFinal[1])
-      ) {
+      const matchMontoFinal = !esLargoOMensaje
+        ? actual.texto.match(
+            /^(.*?)\s+(-?\s*S\/\s*\d+(?:\.\d{1,2})?(?:\s*[×x*]\s*\d+(?:\s*=\s*S\/\s*\d+(?:\.\d{1,2})?)?)?)$/i
+          )
+        : null;
+
+      if (matchMontoFinal && matchMontoFinal[1].trim()) {
         filas.push({
           tipo: 'par',
           izq: matchMontoFinal[1].trim(),
@@ -267,7 +272,9 @@ app.descargarPNG = function () {
 
       const esBloqueMensaje =
         f.tipo === 'texto' &&
-        (/guardar tus boletas es importante|por compras de m[aá]s de s\/\s*50|gracias por tu compra|nuestros clientes son nuestra prioridad/i.test(f.texto));
+        /guardar tus boletas es importante|por compras de m[aá]s de s\/\s*50|gracias por tu compra|nuestros clientes son nuestra prioridad/i.test(
+          f.texto
+        );
 
       if (esBloqueMensaje) {
         if (!tarjetaActual || !tarjetaActual.esNota) {
@@ -293,7 +300,7 @@ app.descargarPNG = function () {
           });
           y += lineHeight;
         }
-        y += esSub ? 8 : 6;
+        y += esSub ? 10 : 6;
         continue;
       }
 
@@ -422,3 +429,4 @@ app.descargarPNG = function () {
     }
   }
 };
+```[cite: 11, 12]
