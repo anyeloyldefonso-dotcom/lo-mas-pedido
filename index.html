@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es-PE">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LO MÁS PEDIDO - Tienda de Streaming en Soles</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <!-- BARRA SUPERIOR (sin perfil arriba) -->
+  <nav class="top-bar">
+    <div class="brand">LO MÁS PEDIDO</div>
+  </nav>
+
+  <!-- PORTADA -->
+  <header class="hero">
+    <div class="apertura">TIEMPO DE APERTURA A PRECIOS BAJOS</div>
+    <h1>LO MÁS PEDIDO</h1>
+    <p>Planes económicos para cuentas individuales sin miembros extra.</p>
+    <div class="stock">¡Stock ilimitado! Compra ya</div>
+    <div class="promo-welcome">
+      <div class="regalos">
+        REGALAMOS<br>
+        <span class="montos" id="promo-monto1">S/ 5.00</span> y <span class="montos" id="promo-monto2">S/ 10.00</span>
+      </div>
+      <div class="texto">
+        <strong>Te regalamos <span id="promo-monto3">S/ 5.00</span> de bienvenida para tu primera compra</strong> y luego <strong><span id="promo-monto4">S/ 10.00</span> de descuento para tu próxima compra después de haber hecho la primera compra</strong>.
+      </div>
+    </div>
+    <div class="indicadores">
+      <span>⚡ Entrega inmediata</span>
+      <span>💰 Precios en Soles</span>
+      <span>🛡️ Cuentas individuales</span>
+    </div>
+  </header>
+
+  <!-- TABS SERVICIOS / COMBOS -->
+  <div class="catalogo-tabs">
+    <button class="tab-btn active" id="tab-servicios" onclick="app.setCatalogo('servicios')">Servicios Individuales</button>
+    <button class="tab-btn" id="tab-combos" onclick="app.setCatalogo('combos')">Combos</button>
+  </div>
+
+  <!-- BUSCADOR Y FILTROS -->
+  <div class="search-filters">
+    <input type="text" id="inp-search" placeholder="Buscar servicios o combos..." oninput="app.filtrar()">
+    <div class="filters" id="filters"></div>
+  </div>
+
+  <!-- CATÁLOGO -->
+  <div class="catalog-grid" id="catalog"></div>
+
+  <!-- BARRA "A PAGAR" -->
+  <div class="pay-bar" id="pay-bar">
+    <div class="pay-info">
+      <div class="pay-title">A PAGAR</div>
+      <div class="pay-total" id="pay-total">S/ 0.00</div>
+    </div>
+    <button class="btn-pay" id="btn-pay" onclick="app.abrirBoleta()">A PAGAR</button>
+  </div>
+
+  <!-- BARRA DE PERFIL SIEMPRE ABAJO -->
+  <div class="profile-bottom-bar">
+    <div class="profile-summary" onclick="app.toggleProfilePanel()">
+      <div class="profile-avatar" id="bottom-avatar">U</div>
+      <div class="profile-info">
+        <div class="profile-name" id="bottom-name">Invitado</div>
+        <div class="profile-id" id="bottom-id">#USR-0000</div>
+      </div>
+    </div>
+    <button class="btn-open-profile" onclick="app.toggleProfilePanel()">Perfil</button>
+  </div>
+
+  <!-- PANEL PERFIL DESLIZABLE DESDE ABAJO -->
+  <div class="profile-panel" id="profile-panel">
+    <div class="panel-handle"></div>
+    <button class="btn-close-panel" onclick="app.toggleProfilePanel()">✕</button>
+    <h3>Mi Perfil</h3>
+
+    <input type="text" id="inp-profile-nombre" placeholder="Nombre / Usuario">
+    <input type="email" id="inp-profile-correo" placeholder="Correo electrónico">
+
+    <div class="id-row">
+      <span>ID de cliente:</span>
+      <span id="profile-cliente-id">#USR-0000</span>
+      <button class="btn-copy" onclick="app.copiarID()">Copiar</button>
+    </div>
+
+    <button class="btn-save" onclick="app.guardarPerfil()">Guardar Cambios</button>
+
+    <div class="orders-list">
+      <div style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:var(--muted);margin-bottom:0.5rem;">Mis pedidos</div>
+      <div id="profile-orders" class="empty">No hay pedidos registrados.</div>
+    </div>
+  </div>
+
+  <!-- OVERLAY -->
+  <div class="overlay" id="overlay" onclick="app.cerrarBoleta(); app.cerrarSugerencias()"></div>
+
+  <!-- BOLETA / DETALLES DEL PEDIDO -->
+  <div class="boleta" id="boleta">
+    <div class="boleta-header">
+      <h3>🧾 Boleta de Pedido</h3>
+      <button class="btn-close-boleta" onclick="app.cerrarBoleta()">✕</button>
+    </div>
+    <div class="boleta-body">
+      <div class="boleta-store">Lo Más Pedido</div>
+      <div class="boleta-id" id="boleta-id">#ORD-0000</div>
+      <div class="boleta-fecha" id="boleta-fecha"></div>
+
+      <div class="boleta-fields">
+        <label>Nombre / Usuario</label>
+        <input type="text" id="boleta-nombre" placeholder="Juan Pérez">
+
+        <label>Correo electrónico</label>
+        <div class="email-group">
+          <input type="email" name="email" autocomplete="email" id="boleta-correo" placeholder="juan@correo.com">
+          <button type="button" class="btn-google" id="btn-google" onclick="app.vincularGoogle()">Vincular con Google</button>
+        </div>
+        <div class="email-suggestions" id="email-suggestions"></div>
+        <div class="boleta-error" id="boleta-error"></div>
+      </div>
+
+      <div style="font-size:0.8rem;font-weight:700;text-transform:uppercase;letter-spacing:0.4px;color:var(--muted);margin-bottom:0.5rem;">Servicios y combos seleccionados</div>
+      <div class="boleta-items" id="boleta-items">
+        <div class="boleta-empty">Sin servicios ni combos</div>
+      </div>
+
+      <div class="boleta-totals">
+        <div class="boleta-total-row final">
+          <span>TOTAL A PAGAR</span>
+          <span id="boleta-total">S/ 0.00</span>
+        </div>
+      </div>
+
+      <div class="boleta-savings-summary">
+        <h4>💰 Resumen de Ahorros</h4>
+        <div class="boleta-savings-row">
+          <span class="label">Ahorro por apertura</span>
+          <span class="valor" id="boleta-ahorro-apertura">S/ 0.00</span>
+        </div>
+        <div class="boleta-savings-row">
+          <span class="label">Ahorro por cantidad de meses</span>
+          <span class="valor" id="boleta-ahorro-meses">S/ 0.00</span>
+        </div>
+        <div class="boleta-savings-row">
+          <span class="label">Ahorro del combo vs apps sueltas</span>
+          <span class="valor" id="boleta-ahorro-combo">S/ 0.00</span>
+        </div>
+        <div class="boleta-savings-row" style="border-top:1px solid rgba(242,201,76,0.2); padding-top:0.5rem; margin-top:0.5rem;">
+          <span class="label">AHORRO TOTAL</span>
+          <span class="valor" id="boleta-ahorro-total" style="color:var(--gold);">S/ 0.00</span>
+        </div>
+      </div>
+
+      <!-- Aviso de guardar boletas -->
+      <div class="boleta-aviso">
+        <div class="aviso-texto">Guardar tus boletas es importante para tu próxima compra si quieres ganar cupones o participar en sorteo donde regalaremos membresías de 1 mes hasta un año entero.</div>
+        <div class="aviso-pequeno">por compras de más de S/ 50.00</div>
+      </div>
+
+      <!-- Mensajes motivadores obligatorios -->
+      <div class="comprobante-messages">
+        <div class="msg">Gracias por tu compra, te espero para tu próximo pedido</div>
+        <div class="msg">Nuestros clientes son nuestra prioridad</div>
+      </div>
+
+      <div class="boleta-error" id="boleta-error-msg"></div>
+
+      <div style="display:flex; gap:0.75rem; margin-top:0.5rem;">
+        <button class="btn-png-boleta" id="btn-png-boleta" onclick="app.descargarPNG()">
+          📷 Descargar PNG
+        </button>
+        <button class="btn-whatsapp-boleta" id="btn-whatsapp-boleta" onclick="app.enviarWhatsApp()">
+          Enviar Boleta por WhatsApp
+        </button>
+      </div>
+    </div>
+    <div class="boleta-footer">
+      Los pedidos se guardan en tu historial de perfil.
+    </div>
+  </div>
+
+  <!-- TOAST -->
+  <div class="toast" id="toast"><span id="toast-msg"></span></div>
+
+  <!-- GLOBO DE TEXTO / MODAL CENTRADO -->
+  <div class="overlay-globo" id="overlay-globo" onclick="app.ocultarGlobo()"></div>
+  <div class="globo-texto" id="globo-texto">
+    <div class="btn-cerrar-globo" onclick="app.ocultarGlobo()">×</div>
+    <div class="globo-contenido">
+      <strong>¡Compra más meses y ahórrate más soles!</strong> No esperes a que se acabe el stock, <strong>asegura tu compra hoy.</strong>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="boleta-png.js"></script>
+</body>
+</html>
