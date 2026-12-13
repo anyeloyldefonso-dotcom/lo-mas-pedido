@@ -27,7 +27,9 @@ app.descargarPNG = function () {
 
   const esRuido = (txt) => {
     if (!txt) return true;
-    if (/^(boleta de pedido|descargar\s*png|descargando\.\.\.|enviar boleta por whatsapp|x)$/i.test(txt)) return true;
+    if (/^(boleta de pedido|descargar(\s*png)?|descargando(\.\.\.)?|enviar(\s+boleta)?(\s+por)?(\s+whatsapp)?|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico)$/i.test(txt)) {
+      return true;
+    }
     if (/los pedidos se guardan en tu historial/i.test(txt)) return true;
     if (/^servicios y combos seleccionados$/i.test(txt)) return true;
     return false;
@@ -79,7 +81,6 @@ app.descargarPNG = function () {
     clon.style.pointerEvents = 'none';
     document.body.appendChild(clon);
 
-    // Recorre en orden visual sin duplicar nodos padres ni hijos ya procesados
     const visitados = new Set();
     const elementosCrudos = [];
 
@@ -91,7 +92,6 @@ app.descargarPNG = function () {
         (c) => c.tagName !== 'BUTTON' && !c.closest('button')
       );
 
-      // Fila de 2 columnas (ej. etiqueta izquierda y precio/valor derecha)
       if (hijos.length === 2) {
         const t0 = limpiarPrivacidad(hijos[0].innerText || hijos[0].textContent);
         const t1 = limpiarPrivacidad(hijos[1].innerText || hijos[1].textContent);
@@ -107,7 +107,6 @@ app.descargarPNG = function () {
         }
       }
 
-      // Nodo hoja sin hijos visibles
       if (hijos.length === 0) {
         const txt = limpiarPrivacidad(el.innerText || el.textContent);
         if (txt && !esRuido(txt)) {
@@ -124,7 +123,6 @@ app.descargarPNG = function () {
 
     caminar(clon);
 
-    // Empareja etiqueta + monto consecutivos si vienen en nodos separados
     const filas = [];
     for (let i = 0; i < elementosCrudos.length; i++) {
       const actual = elementosCrudos[i];
@@ -139,7 +137,7 @@ app.descargarPNG = function () {
         sig.tipo === 'texto' &&
         esMonto(sig.texto) &&
         !esMonto(actual.texto) &&
-        !/resumen de ahorros/i.test(actual.texto)
+        !/resumen de ahorros|sorteo|cupones|boletas|compras de m[aá]s/i.test(actual.texto)
       ) {
         filas.push({ tipo: 'par', izq: actual.texto, der: sig.texto });
         i++;
@@ -152,7 +150,7 @@ app.descargarPNG = function () {
       if (
         matchMontoFinal &&
         matchMontoFinal[1].trim() &&
-        !/sorteo|cupones|boletas|membres[ií]as/i.test(matchMontoFinal[1])
+        !/sorteo|cupones|boletas|membres[ií]as|compras de m[aá]s/i.test(matchMontoFinal[1])
       ) {
         filas.push({
           tipo: 'par',
@@ -202,7 +200,6 @@ app.descargarPNG = function () {
       y += 14;
     };
 
-    // Título superior
     textos.push({
       texto: 'SERVICIOS Y COMBOS SELECCIONADOS',
       x: outerPad,
@@ -217,7 +214,6 @@ app.descargarPNG = function () {
     let enAhorros = false;
 
     for (const f of filas) {
-      // Total a pagar
       if (
         (f.tipo === 'par' && /^total a pagar$/i.test(f.izq)) ||
         (f.tipo === 'texto' && /^total a pagar$/i.test(f.texto))
@@ -252,7 +248,6 @@ app.descargarPNG = function () {
         continue;
       }
 
-      // Resumen de ahorros
       if (f.tipo === 'texto' && /resumen de ahorros/i.test(f.texto)) {
         cerrarTarjeta();
         abrirTarjeta(false);
@@ -270,19 +265,19 @@ app.descargarPNG = function () {
         continue;
       }
 
-      // Nota de sorteo / compras mayores a S/ 50.00
-      if (
+      const esBloqueMensaje =
         f.tipo === 'texto' &&
-        /guardar tus boletas es importante|por compras de m[aá]s de s\/\s*50/i.test(f.texto)
-      ) {
+        (/guardar tus boletas es importante|por compras de m[aá]s de s\/\s*50|gracias por tu compra|nuestros clientes son nuestra prioridad/i.test(f.texto));
+
+      if (esBloqueMensaje) {
         if (!tarjetaActual || !tarjetaActual.esNota) {
           cerrarTarjeta();
           abrirTarjeta(false);
           tarjetaActual.esNota = true;
         }
-        const esSub = /por compras de m[aá]s de s\/\s*50/i.test(f.texto);
+        const esSub = /por compras de m[aá]s de s\/\s*50|nuestros clientes son nuestra prioridad/i.test(f.texto);
         const font = esSub ? '13px sans-serif' : 'bold 14px sans-serif';
-        const lineHeight = esSub ? 19 : 21;
+        const lineHeight = esSub ? 20 : 22;
         mCtx.font = font;
         const lineas = envolver(mCtx, f.texto, innerW);
 
@@ -298,7 +293,7 @@ app.descargarPNG = function () {
           });
           y += lineHeight;
         }
-        y += esSub ? 4 : 6;
+        y += esSub ? 8 : 6;
         continue;
       }
 
@@ -316,7 +311,6 @@ app.descargarPNG = function () {
         mCtx.font = fontIzq;
         const lineasIzq = envolver(mCtx, f.izq, maxIzqW);
 
-        // Si hay monto a la derecha, se dibuja en la primera línea sin tocar el texto envuelto
         if (f.der) {
           textos.push({
             texto: f.der,
@@ -376,11 +370,9 @@ app.descargarPNG = function () {
     const ctx = canvas.getContext('2d');
     ctx.scale(scale, scale);
 
-    // Fondo principal oscuro
     ctx.fillStyle = '#0B1120';
     ctx.fillRect(0, 0, width, totalHeight);
 
-    // 1. Tarjetas con bordes
     for (const t of tarjetas) {
       ctx.fillStyle = '#111827';
       ctx.strokeStyle = t.dorada ? '#F2C94C' : '#1E293B';
@@ -389,7 +381,6 @@ app.descargarPNG = function () {
       ctx.strokeRect(t.x, t.y, t.w, t.h);
     }
 
-    // 2. Línea divisoria dorada
     for (const d of divisores) {
       ctx.strokeStyle = '#F2C94C';
       ctx.lineWidth = 2;
@@ -399,7 +390,6 @@ app.descargarPNG = function () {
       ctx.stroke();
     }
 
-    // 3. Textos alineados sin superposiciones
     for (const item of textos) {
       ctx.textAlign = item.align || 'left';
       ctx.fillStyle = item.color || '#F8FAFC';
