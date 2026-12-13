@@ -1,145 +1,208 @@
+window.app = window.app || {};
+
 app.descargarPNG = function () {
   const boletaEl = document.getElementById('boleta');
   if (!boletaEl) {
-    this.mostrarToast('Error: no se encontró la boleta', 'error');
+    if (typeof this.mostrarToast === 'function') {
+      this.mostrarToast('No se encontró la boleta para generar el PNG.', 'error');
+    }
     return;
   }
 
   const btn = document.getElementById('btn-png-boleta');
-  const textoOriginal = btn.textContent;
-  btn.textContent = 'Descargando...';
-  btn.disabled = true;
+  const textoOriginal = btn ? btn.textContent.trim() : 'DESCARGAR PNG';
+  let clon = null;
 
-  const clon = boletaEl.cloneNode(true);
-  clon.id = 'clon-boleta-png';
-  const anchoReal = boletaEl.clientWidth || 420;
-  clon.style.position = 'fixed';
-  clon.style.top = '0';
-  clon.style.left = '0';
-  clon.style.zIndex = '-1';
-  clon.style.opacity = '1';
-  clon.style.width = anchoReal + 'px';
-  clon.style.height = 'auto';
-  clon.style.maxHeight = 'none';
-  clon.style.overflow = 'visible';
-  clon.style.background = '#0F172A';
-  document.body.appendChild(clon);
+  const limpiarTexto = (txt) => (txt || '').replace(/\s+/g, ' ').trim();
 
-  const clonBody = clon.querySelector('.boleta-body');
-  if (clonBody) {
-    clonBody.style.overflow = 'visible';
-    clonBody.style.height = 'auto';
-    clonBody.style.maxHeight = 'none';
-  }
+  const extraerLineas = (contenedor) => {
+    if (!contenedor) return [];
+    const filas = Array.from(contenedor.querySelectorAll('tr, .fila, .item, .detalle-fila, .resumen-fila, li, p'));
+    const resultado = [];
 
-  void clon.offsetHeight;
-  const altoReal = clon.scrollHeight;
-  clon.style.height = altoReal + 'px';
-
-  requestAnimationFrame(() => {
-    html2canvas(clon, {
-      width: anchoReal,
-      height: clon.scrollHeight,
-      windowWidth: anchoReal,
-      windowHeight: clon.scrollHeight,
-      scale: 2,
-      backgroundColor: '#0F172A',
-      useCORS: true,
-      scrollX: 0,
-      scrollY: 0,
-      logging: false,
-      allowTaint: false
-    }).then(canvas => {
-      if (!canvas || canvas.width <= 0 || canvas.height <= 0) {
-        throw new Error('Canvas vacío');
+    filas.forEach((el) => {
+      if (el.closest('button')) return;
+      const texto = limpiarTexto(el.innerText || el.textContent);
+      if (!texto || texto.length > 180) return;
+      if (!resultado.includes(texto)) {
+        resultado.push(texto);
       }
-      if (clon.parentNode) document.body.removeChild(clon);
-
-      const link = document.createElement('a');
-      link.download = `boleta-lo-mas-pedido-${document.getElementById('boleta-id').textContent.replace('#', '')}.png`;
-      link.href = canvas.toDataURL('image/png');
-      link.click();
-      btn.textContent = textoOriginal;
-      btn.disabled = false;
-      this.mostrarToast('Boleta descargada como PNG', 'success');
-    }).catch(() => {
-      if (clon.parentNode) document.body.removeChild(clon);
-      this.descargarPNGFallback(boletaEl);
-    }).finally(() => {
-      btn.textContent = textoOriginal;
-      btn.disabled = false;
     });
-  });
-};
 
-app.descargarPNGFallback = function (boletaEl = null) {
-  if (!boletaEl) boletaEl = document.getElementById('boleta');
-  if (!boletaEl) {
-    this.mostrarToast('Error: no se encontró la boleta', 'error');
-    return;
-  }
+    if (resultado.length === 0) {
+      const crudo = (contenedor.innerText || '')
+        .split('\n')
+        .map((l) => limpiarTexto(l))
+        .filter(Boolean);
+      return crudo.slice(0, 28);
+    }
 
-  const clon = boletaEl.cloneNode(true);
-  clon.style.position = 'fixed';
-  clon.style.top = '0';
-  clon.style.left = '-9999px';
-  clon.style.visibility = 'hidden';
-  clon.style.width = '400px';
-  clon.style.overflow = 'visible';
-  clon.style.height = 'auto';
-  clon.style.maxHeight = 'none';
-  document.body.appendChild(clon);
+    return resultado.slice(0, 28);
+  };
 
-  void clon.offsetHeight;
-  const w = 400;
-  const h = Math.max(clon.scrollHeight || 900, 400);
+  const envolverTexto = (ctx, texto, maxAncho) => {
+    const palabras = texto.split(' ');
+    const lineas = [];
+    let actual = '';
 
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d');
+    for (const palabra of palabras) {
+      const prueba = actual ? `${actual} ${palabra}` : palabra;
+      if (ctx.measureText(prueba).width <= maxAncho) {
+        actual = prueba;
+      } else {
+        if (actual) lineas.push(actual);
+        actual = palabra;
+      }
+    }
+    if (actual) lineas.push(actual);
+    return lineas;
+  };
 
-  ctx.fillStyle = '#0F172A';
-  ctx.fillRect(0, 0, w, h);
+  try {
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'DESCARGANDO...';
+    }
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 18px Inter, sans-serif';
-  ctx.fillText('LO MAS PEDIDO', 20, 40);
+    // Clon oculto fuera de pantalla para leer textos completos sin alterar la vista visible
+    clon = boletaEl.cloneNode(true);
+    clon.style.position = 'fixed';
+    clon.style.top = '0';
+    clon.style.left = '-99999px';
+    clon.style.opacity = '0';
+    clon.style.pointerEvents = 'none';
+    document.body.appendChild(clon);
 
-  ctx.font = '14px Inter, sans-serif';
-  ctx.fillStyle = '#94A3B8';
-  ctx.fillText('Boleta de Pedido - Streamings en Soles', 20, 70);
-  ctx.fillText('ID: ' + document.getElementById('boleta-id').textContent, 20, 95);
-  ctx.fillText('Fecha: ' + document.getElementById('boleta-fecha').textContent, 20, 120);
+    const todoElTexto = limpiarTexto(clon.innerText || boletaEl.innerText || '');
+    const matchOrden = todoElTexto.match(/#?ORD-\d+/i);
+    const codigoOrden = matchOrden ? matchOrden[0].replace(/^#/, '#').toUpperCase() : 'BOLETA';
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 16px Inter, sans-serif';
-  ctx.fillText('Servicios y combos:', 20, 150);
+    const lineasBoleta = extraerLineas(clon);
+    const lineasFiltradas = lineasBoleta.filter(
+      (linea) =>
+        !/^boleta de pedido$/i.test(linea) &&
+        !/^descargar\s*png$/i.test(linea) &&
+        !/^descargando\.\.\.$/i.test(linea) &&
+        !/^enviar boleta por whatsapp$/i.test(linea)
+    );
 
-  let y = 180;
-  this.state.cart.forEach(s => {
-    const calc = calcularItem(s.anterior, s.meses, s.tipo);
-    ctx.fillStyle = '#F8FAFC';
-    ctx.font = '13px Inter, sans-serif';
-    ctx.fillText(s.nombre + ' (' + calc.meses + ' mes' + (calc.meses > 1 ? 'es' : '') + ')', 20, y);
+    const scale = 2;
+    const width = 540;
+    const paddingX = 28;
+    const contentWidth = width - paddingX * 2;
+
+    // Medimos alto dinámico según la cantidad de líneas
+    const tempCanvas = document.createElement('canvas');
+    const tempCtx = tempCanvas.getContext('2d');
+    tempCtx.font = '15px sans-serif';
+
+    let altoContenido = 155;
+    const bloques = [];
+
+    for (const linea of lineasFiltradas) {
+      const envueltas = envolverTexto(tempCtx, linea, contentWidth - 20);
+      const esDestacada = /total a pagar|ahorro total|subtotal|descuento|sorteo|s\/\s*\d/i.test(linea);
+      const altoLinea = esDestacada ? 23 : 20;
+      bloques.push({
+        lineas: envueltas,
+        destacada: esDestacada,
+        alto: envueltas.length * altoLinea + 8
+      });
+      altoContenido += envueltas.length * altoLinea + 8;
+    }
+
+    const height = Math.max(520, altoContenido + 90);
+    const canvas = document.createElement('canvas');
+    canvas.width = width * scale;
+    canvas.height = height * scale;
+
+    const ctx = canvas.getContext('2d');
+    ctx.scale(scale, scale);
+
+    // Fondo oscuro principal
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(0, 0, width, height);
+
+    // Tarjeta interior con borde dorado
+    const cardX = 16;
+    const cardY = 16;
+    const cardW = width - 32;
+    const cardH = height - 32;
+
+    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = '#F2C94C';
+    ctx.lineWidth = 2;
+    ctx.fillRect(cardX, cardY, cardW, cardH);
+    ctx.strokeRect(cardX, cardY, cardW, cardH);
+
+    // Encabezado
     ctx.fillStyle = '#F2C94C';
-    ctx.fillText(moneda(calc.totalFinalItem), 300, y);
-    y += 30;
-  });
+    ctx.font = 'bold 22px sans-serif';
+    ctx.fillText('LO MÁS PEDIDO', paddingX, 56);
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 16px Inter, sans-serif';
-  ctx.fillText('TOTAL A PAGAR: ' + moneda(totalBrutoMultiplicado - ahorroGeneral), 20, y + 30);
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('BOLETA DE PEDIDO • PRECIOS EN SOLES (S/)', paddingX, 78);
 
-  canvas.toBlob(blob => {
-    if (clon.parentNode) document.body.removeChild(clon);
-    const link = document.createElement('a');
-    link.download = 'boleta-lo-mas-pedido-' + document.getElementById('boleta-id').textContent.replace('#', '') + '.png';
-    link.href = URL.createObjectURL(blob);
-    link.click();
-    const btn = document.getElementById('btn-png-boleta');
-    btn.textContent = 'Descargar PNG';
-    btn.disabled = false;
-    this.mostrarToast('Boleta descargada como PNG', 'success');
-  }, 'image/png');
+    ctx.fillStyle = '#F8FAFC';
+    ctx.font = 'bold 14px sans-serif';
+    ctx.fillText(codigoOrden, paddingX, 102);
+
+    // Línea divisoria dorada
+    ctx.strokeStyle = '#334155';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(paddingX, 118);
+    ctx.lineTo(width - paddingX, 118);
+    ctx.stroke();
+
+    // Detalle de la boleta
+    let y = 144;
+    for (const bloque of bloques) {
+      if (bloque.destacada) {
+        ctx.fillStyle = '#161E30';
+        ctx.fillRect(paddingX - 4, y - 15, contentWidth + 8, bloque.alto);
+      }
+
+      ctx.fillStyle = bloque.destacada ? '#F2C94C' : '#F8FAFC';
+      ctx.font = bloque.destacada ? 'bold 14px sans-serif' : '14px sans-serif';
+
+      for (const sublinea of bloque.lineas) {
+        ctx.fillText(sublinea, paddingX, y);
+        y += bloque.destacada ? 22 : 20;
+      }
+      y += 4;
+    }
+
+    // Pie de boleta
+    const pieY = height - 36;
+    ctx.fillStyle = '#94A3B8';
+    ctx.font = '12px sans-serif';
+    ctx.fillText('WhatsApp: +51 948 280 547 • Lo Más Pedido', paddingX, pieY);
+
+    const enlace = document.createElement('a');
+    const nombreArchivo = `${codigoOrden.toLowerCase().replace(/[^a-z0-9-]+/g, '-')}-lo-mas-pedido.png`;
+    enlace.download = nombreArchivo;
+    enlace.href = canvas.toDataURL('image/png');
+    document.body.appendChild(enlace);
+    enlace.click();
+    document.body.removeChild(enlace);
+
+    if (typeof this.mostrarToast === 'function') {
+      this.mostrarToast('Boleta PNG descargada correctamente.', 'success');
+    }
+  } catch (error) {
+    console.error('Error al generar la boleta PNG:', error);
+    if (typeof this.mostrarToast === 'function') {
+      this.mostrarToast('No se pudo descargar la boleta PNG.', 'error');
+    }
+  } finally {
+    if (clon && clon.parentNode) {
+      clon.parentNode.removeChild(clon);
+    }
+    if (btn) {
+      btn.disabled = false;
+      btn.textContent = textoOriginal || 'DESCARGAR PNG';
+    }
+  }
 };
