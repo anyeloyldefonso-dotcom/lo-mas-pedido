@@ -15,7 +15,7 @@ app.descargarPNG = function () {
 
   const limpiar = (txt) => (txt || '').replace(/\s+/g, ' ').trim();
 
-  // Quita números telefónicos/WhatsApp, códigos de orden (#ORD-...) y fechas/horas
+  // Quita teléfonos/WhatsApp, códigos de orden (#ORD-...) y fechas/horas
   const limpiarPrivacidad = (txt) => {
     let s = limpiar(txt);
     s = s.replace(/\+?\d[\d\s\-().]{6,}\d/g, '');
@@ -25,12 +25,22 @@ app.descargarPNG = function () {
     return s.replace(/\s{2,}/g, ' ').trim();
   };
 
-  const esRuido = (txt) => {
+  // Excluye mensajes promocionales, sorteos, agradecimientos, botones y etiquetas sueltas vacías
+  const esMensajeOExcluido = (txt) => {
     if (!txt) return true;
-    if (/^(boleta de pedido|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico)$/i.test(txt)) return true;
-    if (/descargar(\s*png)?|descargando|enviar\s+boleta|por\s+whatsapp/i.test(txt)) return true;
-    if (/los pedidos se guardan en tu historial/i.test(txt)) return true;
-    if (/^servicios y combos seleccionados$/i.test(txt)) return true;
+    if (/^(boleta de pedido|x|nombre\s*\/\s*usuario|correo\s+electr[oó]nico|servicios y combos seleccionados)$/i.test(txt)) {
+      return true;
+    }
+    if (/descargar(\s*png)?|descargando|enviar\s+boleta|por\s+whatsapp|vincular\s+con\s+google/i.test(txt)) {
+      return true;
+    }
+    if (
+      /guardar tus boletas|sorteo|cupones|membres[ií]as|compras de m[aá]s|gracias por tu compra|nuestros clientes son nuestra prioridad|los pedidos se guardan en tu historial|resumen de ahorros|ahorro/i.test(
+        txt
+      )
+    ) {
+      return true;
+    }
     return false;
   };
 
@@ -57,9 +67,36 @@ app.descargarPNG = function () {
 
   const colorDerecha = (etiqueta, monto) => {
     if (/precio base/i.test(etiqueta)) return '#EF4444';
-    if (/descuento|ahorro/i.test(etiqueta) && !/ahorro total/i.test(etiqueta)) return '#22C55E';
-    if (/total a pagar|ahorro total|subtotal/i.test(etiqueta) || /s\//i.test(monto)) return '#F2C94C';
+    if (/descuento/i.test(etiqueta)) return '#22C55E';
+    if (/subtotal|total a pagar/i.test(etiqueta) || /s\//i.test(monto)) return '#F2C94C';
     return '#F8FAFC';
+  };
+
+  const obtenerDatosUsuario = (root) => {
+    const datos = [];
+    const inputs = Array.from(root.querySelectorAll('input, textarea'));
+
+    for (const inp of inputs) {
+      const val = limpiarPrivacidad(inp.value);
+      if (!val || esMensajeOExcluido(val)) continue;
+      if (/juan\s*p[eé]rez|juan@correo\.com/i.test(val)) continue;
+
+      const labelText = limpiarPrivacidad(
+        inp.getAttribute('aria-label') ||
+          inp.getAttribute('placeholder') ||
+          (inp.previousElementSibling ? inp.previousElementSibling.textContent : '')
+      );
+
+      if (/correo|email|mail/i.test(labelText) || val.includes('@')) {
+        datos.push({ etiqueta: 'CORREO', valor: val });
+      } else if (/nombre|usuario/i.test(labelText)) {
+        datos.push({ etiqueta: 'USUARIO', valor: val });
+      } else {
+        datos.push({ etiqueta: 'DATO', valor: val });
+      }
+    }
+
+    return datos;
   };
 
   try {
@@ -82,6 +119,15 @@ app.descargarPNG = function () {
     clon.style.pointerEvents = 'none';
     document.body.appendChild(clon);
 
+    const datosUsuario = obtenerDatosUsuario(clon);
+
+    // Reemplaza inputs por texto plano antes de caminar el DOM
+    clon.querySelectorAll('input, textarea').forEach((inp) => {
+      const span = document.createElement('span');
+      span.textContent = '';
+      inp.replaceWith(span);
+    });
+
     const visitados = new Set();
     const elementosCrudos = [];
 
@@ -97,7 +143,7 @@ app.descargarPNG = function () {
         const tieneSub0 = hijos[0].children.length > 0;
         const tieneSub1 = hijos[1].children.length > 0;
 
-        if (t0 && t1 && !tieneSub0 && !tieneSub1 && !esRuido(t0) && !esRuido(t1)) {
+        if (t0 && t1 && !tieneSub0 && !tieneSub1 && !esMensajeOExcluido(t0) && !esMensajeOExcluido(t1)) {
           visitados.add(el);
           visitados.add(hijos[0]);
           visitados.add(hijos[1]);
@@ -108,7 +154,7 @@ app.descargarPNG = function () {
 
       if (hijos.length === 0) {
         const txt = limpiarPrivacidad(el.innerText || el.textContent);
-        if (txt && !esRuido(txt)) {
+        if (txt && !esMensajeOExcluido(txt)) {
           visitados.add(el);
           elementosCrudos.push({ tipo: 'texto', texto: txt });
         }
@@ -130,29 +176,25 @@ app.descargarPNG = function () {
         continue;
       }
 
-      const esLargoOMensaje =
-        actual.texto.length > 45 ||
-        /guardar tus boletas|compras de m[aá]s|sorteo|cupones|gracias por tu compra|nuestros clientes/i.test(actual.texto);
-
       const sig = elementosCrudos[i + 1];
       if (
-        !esLargoOMensaje &&
         sig &&
         sig.tipo === 'texto' &&
         esMonto(sig.texto) &&
         !esMonto(actual.texto) &&
-        !/resumen de ahorros/i.test(actual.texto)
+        actual.texto.length <= 50
       ) {
         filas.push({ tipo: 'par', izq: actual.texto, der: sig.texto });
         i++;
         continue;
       }
 
-      const matchMontoFinal = !esLargoOMensaje
-        ? actual.texto.match(
-            /^(.*?)\s+(-?\s*S\/\s*\d+(?:\.\d{1,2})?(?:\s*[×x*]\s*\d+(?:\s*=\s*S\/\s*\d+(?:\.\d{1,2})?)?)?)$/i
-          )
-        : null;
+      const matchMontoFinal =
+        actual.texto.length <= 65
+          ? actual.texto.match(
+              /^(.*?)\s+(-?\s*S\/\s*\d+(?:\.\d{1,2})?(?:\s*[×x*]\s*\d+(?:\s*=\s*S\/\s*\d+(?:\.\d{1,2})?)?)?)$/i
+            )
+          : null;
 
       if (matchMontoFinal && matchMontoFinal[1].trim()) {
         filas.push({
@@ -160,7 +202,7 @@ app.descargarPNG = function () {
           izq: matchMontoFinal[1].trim(),
           der: matchMontoFinal[2].trim()
         });
-      } else {
+      } else if (actual.texto.length <= 70) {
         filas.push(actual);
       }
     }
@@ -204,17 +246,37 @@ app.descargarPNG = function () {
     };
 
     textos.push({
-      texto: 'SERVICIOS Y COMBOS SELECCIONADOS',
+      texto: 'LO MÁS PEDIDO',
       x: outerPad,
       y,
       align: 'left',
-      color: '#94A3B8',
-      font: 'bold 12px sans-serif',
-      lineHeight: 18
+      color: '#F2C94C',
+      font: 'bold 13px sans-serif',
+      lineHeight: 20
     });
     y += 24;
 
-    let enAhorros = false;
+    if (datosUsuario.length > 0) {
+      abrirTarjeta(false);
+      for (const d of datosUsuario) {
+        const etiqueta = `${d.etiqueta}: ${d.valor}`;
+        mCtx.font = 'bold 13px sans-serif';
+        const lineas = envolver(mCtx, etiqueta, innerW);
+        for (const l of lineas) {
+          textos.push({
+            texto: l,
+            x: innerX,
+            y,
+            align: 'left',
+            color: '#F8FAFC',
+            font: 'bold 13px sans-serif',
+            lineHeight: 20
+          });
+          y += 20;
+        }
+      }
+      cerrarTarjeta();
+    }
 
     for (const f of filas) {
       if (
@@ -247,58 +309,6 @@ app.descargarPNG = function () {
           });
         }
         y += 30;
-        enAhorros = false;
-        continue;
-      }
-
-      if (f.tipo === 'texto' && /resumen de ahorros/i.test(f.texto)) {
-        cerrarTarjeta();
-        abrirTarjeta(false);
-        enAhorros = true;
-        textos.push({
-          texto: '💰 RESUMEN DE AHORROS',
-          x: innerX,
-          y,
-          align: 'left',
-          color: '#F2C94C',
-          font: 'bold 13px sans-serif',
-          lineHeight: 20
-        });
-        y += 26;
-        continue;
-      }
-
-      const esBloqueMensaje =
-        f.tipo === 'texto' &&
-        /guardar tus boletas es importante|por compras de m[aá]s de s\/\s*50|gracias por tu compra|nuestros clientes son nuestra prioridad/i.test(
-          f.texto
-        );
-
-      if (esBloqueMensaje) {
-        if (!tarjetaActual || !tarjetaActual.esNota) {
-          cerrarTarjeta();
-          abrirTarjeta(false);
-          tarjetaActual.esNota = true;
-        }
-        const esSub = /por compras de m[aá]s de s\/\s*50|nuestros clientes son nuestra prioridad/i.test(f.texto);
-        const font = esSub ? '13px sans-serif' : 'bold 14px sans-serif';
-        const lineHeight = esSub ? 20 : 22;
-        mCtx.font = font;
-        const lineas = envolver(mCtx, f.texto, innerW);
-
-        for (const l of lineas) {
-          textos.push({
-            texto: l,
-            x: innerX,
-            y,
-            align: 'left',
-            color: esSub ? '#94A3B8' : '#F8FAFC',
-            font,
-            lineHeight
-          });
-          y += lineHeight;
-        }
-        y += esSub ? 10 : 6;
         continue;
       }
 
@@ -308,10 +318,9 @@ app.descargarPNG = function () {
 
       if (f.tipo === 'par') {
         const esSub = /precio base|al multiplicar|descuento|subtotal/i.test(f.izq);
-        const esAhorroTotal = /ahorro total/i.test(f.izq);
         const fontIzq = esSub ? 'bold 12px sans-serif' : 'bold 16px sans-serif';
         const lineHeight = esSub ? 20 : 24;
-        const maxIzqW = f.der ? innerW * 0.60 : innerW;
+        const maxIzqW = f.der ? innerW * 0.62 : innerW;
 
         mCtx.font = fontIzq;
         const lineasIzq = envolver(mCtx, f.izq, maxIzqW);
@@ -334,7 +343,7 @@ app.descargarPNG = function () {
             x: innerX,
             y,
             align: 'left',
-            color: esAhorroTotal ? '#F8FAFC' : esSub ? '#94A3B8' : '#F8FAFC',
+            color: esSub ? '#94A3B8' : '#F8FAFC',
             font: fontIzq,
             lineHeight
           });
@@ -342,8 +351,7 @@ app.descargarPNG = function () {
         }
         y += 6;
       } else {
-        const esTitulo =
-          !enAhorros && f.texto.length <= 36 && !/cuenta individual|sin miembros/i.test(f.texto);
+        const esTitulo = f.texto.length <= 36 && !/cuenta individual|sin miembros/i.test(f.texto);
         const font = esTitulo ? 'bold 16px sans-serif' : '13px sans-serif';
         const lineHeight = esTitulo ? 22 : 19;
         mCtx.font = font;
@@ -367,7 +375,7 @@ app.descargarPNG = function () {
 
     cerrarTarjeta();
 
-    const totalHeight = Math.max(320, y + outerPad);
+    const totalHeight = Math.max(240, y + outerPad);
     const canvas = document.createElement('canvas');
     canvas.width = width * scale;
     canvas.height = totalHeight * scale;
