@@ -63,7 +63,6 @@ app.descargarPNG = function () {
   };
 
   try {
-    // Clonamos antes de cambiar el texto del botón para no capturar "DESCARGANDO..."
     clon = boletaEl.cloneNode(true);
     clon.querySelectorAll('button').forEach((b) => b.remove());
 
@@ -131,7 +130,6 @@ app.descargarPNG = function () {
         continue;
       }
 
-      // Nunca convertir textos largos o de sorteo/agradecimiento en par izq/der
       const esLargoOMensaje =
         actual.texto.length > 45 ||
         /guardar tus boletas|compras de m[aá]s|sorteo|cupones|gracias por tu compra|nuestros clientes/i.test(actual.texto);
@@ -429,4 +427,3 @@ app.descargarPNG = function () {
     }
   }
 };
-```[cite: 11, 12]
